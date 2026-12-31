@@ -1,0 +1,11 @@
+{
+  "name": "Vehículos Luastur",
+  "short_name": "luastur",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#00356f",
+  "theme_color": "#00356f",
+  "icons": [
+    { "src": "icono.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
