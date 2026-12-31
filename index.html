@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vehículos</title>
+<script src="https://accounts.google.com/gsi/client" async onload="iniciar()"></script>
+<style>
+:root{color-scheme:light dark;font-family:system-ui,sans-serif}
+body{max-width:30rem;margin:auto;padding:1rem}
+section{border:2px solid;border-left:12px solid #178a4c;border-radius:8px;padding:1rem;margin:1rem 0}
+section.ocupado{border-left-color:#c4321f}
+h2{margin:0 0 .5rem}
+input,button,select{font:inherit;padding:.75rem;width:100%;box-sizing:border-box;margin-top:.5rem}
+button{font-weight:700;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>Vehículos de empresa</h1>
+<p id="aviso" role="status"></p>
+<div id="google"></div>
+<main id="app"></main>
+<script>
+// ====== RELLENA ESTOS DOS DATOS ======
+const CLIENT_ID = '237665539468-1c98cer1rqlvks7hh8h803jdsc5ti2va.apps.googleusercontent.com';
+const API = 'https://script.google.com/macros/s/AKfycbz4-3bsK-ooSekyK3J5hwQz2RggMZV_PLfmR22pDDOIbFmORApWnjUCnMmAzgaVGDdD/exec';
+// =====================================
+const $ = id => document.getElementById(id);
+let token = '';
+try { token = localStorage.getItem('token') || ''; } catch (e) {}
+
+function crear(tipo, texto, padre, props) {
+  const el = Object.assign(document.createElement(tipo), props);
+  if (texto) el.textContent = texto;
+  padre.appendChild(el);
+  return el;
+}
+
+async function llamar(datos) {
+  $('aviso').textContent = 'Un momento…';
+  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  try {
+    const res = await fetch(API, { method: 'POST', body: JSON.stringify({ token, ...datos }) });
+    const r = await res.json();
+    $('aviso').textContent = r.error || '';
+    if (r.salir) { guardar(''); $('app').textContent = ''; $('google').hidden = false; }
+    else if (!r.error) { guardar(r.token); pintar(r); }
+  } catch (e) {
+    $('aviso').textContent = 'Sin conexión. Comprueba internet y vuelve a abrir la app.';
+  }
+  document.querySelectorAll('button').forEach(b => b.disabled = false);
+}
+
+function guardar(t) {
+  token = t;
+  try { localStorage.setItem('token', t); } catch (e) {}
+}
+
+function pintar(r) {
+  const app = $('app');
+  app.textContent = '';
+  $('google').hidden = true;
+  crear('p', 'Hola, ' + r.nombre, app);
+  r.vehiculos.filter(v => v.activo || v.uso).forEach(v => {
+    const s = crear('section', '', app, { className: v.uso ? 'ocupado' : '' });
+    crear('h2', v.nombre, s);
+    if (!v.uso) {
+      crear('div', 'Libre', s);
+      const i = crear('input', '', s, { placeholder: 'Descripción del servicio', maxLength: 200 });
+      crear('button', 'Recoger vehículo', s).onclick = () =>
+        llamar({ accion: 'recoger', vehiculo: v.nombre, servicio: i.value });
+    } else {
+      crear('div', 'En uso por ' + v.uso.quien + ' desde ' + v.uso.desde, s);
+      crear('p', v.uso.servicio, s);
+      if (v.uso.mio) crear('button', 'Devolver vehículo', s).onclick = () =>
+        llamar({ accion: 'devolver', vehiculo: v.nombre });
+    }
+  });
+  crear('button', 'Actualizar', app).onclick = () => llamar({ accion: 'estado' });
+  if (r.admin) administrar(r, app);
+  crear('button', 'Cerrar sesión', app).onclick = () => llamar({ accion: 'salir' });
+}
+
+function administrar(r, app) {
+  const d = crear('details', '', app);
+  crear('summary', 'Administración', d);
+  const formulario = (titulo, accion, campos) => {
+    crear('h3', titulo, d);
+    const entradas = campos.map(c => crear('input', '', d, { placeholder: c }));
+    const estado = crear('select', '', d);
+    crear('option', 'Alta', estado, { value: 'SI' });
+    crear('option', 'Baja', estado, { value: 'NO' });
+    crear('button', 'Guardar', d).onclick = () => llamar({
+      accion, activo: estado.value,
+      nombre: entradas[0].value, email: entradas[1] && entradas[1].value
+    });
+  };
+  formulario('Usuarios', 'usuario', ['Nombre', 'Correo @gmail.com']);
+  r.usuarios.forEach(u => crear('div', u.nombre + ' (' + u.email + '): ' + (u.activo ? 'alta' : 'baja'), d));
+  formulario('Vehículos', 'vehiculo', ['Nombre o matrícula']);
+  r.vehiculos.forEach(v => crear('div', v.nombre + ': ' + (v.activo ? 'alta' : 'baja'), d));
+}
+
+function iniciar() {
+  google.accounts.id.initialize({
+    client_id: CLIENT_ID,
+    callback: c => llamar({ accion: 'entrar', idToken: c.credential })
+  });
+  google.accounts.id.renderButton($('google'), { size: 'large', text: 'signin_with' });
+  if (token) { $('google').hidden = true; llamar({ accion: 'estado' }); }
+}
+</script>
+</body>
+</html>
